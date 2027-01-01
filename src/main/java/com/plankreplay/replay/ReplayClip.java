@@ -16,6 +16,7 @@ public final class ReplayClip {
   static final int MAX_LOOKS = 256;
 
   int revision, duration = LENGTH, availableFrom;
+  long startTimeMs, endTimeMs;
   boolean followCamera;
   Location origin;
   final ReplayLoot loot = new ReplayLoot();
@@ -44,6 +45,10 @@ public final class ReplayClip {
     final int time;
     final OverheadData icons;
   }
+
+  public long startTimeMs() { return startTimeMs; }
+
+  public long endTimeMs() { return endTimeMs; }
 
   int eventTime() { return BEFORE; }
 

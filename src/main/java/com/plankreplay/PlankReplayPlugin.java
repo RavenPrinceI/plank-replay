@@ -2,6 +2,10 @@ package com.plankreplay;
 
 import com.google.gson.Gson;
 import com.google.inject.Provides;
+import com.plankreplay.combat.CombatRecord;
+import com.plankreplay.combat.CombatSummary;
+import com.plankreplay.combat.CombatTracker;
+import com.plankreplay.combat.OverlayOptions;
 import com.plankreplay.replay.ReplayCapture;
 import com.plankreplay.replay.ReplayClip;
 import com.plankreplay.replay.ReplayVideo;
@@ -32,7 +36,6 @@ import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
-import net.runelite.client.ui.FontManager;
 import net.runelite.client.util.Text;
 import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
@@ -41,8 +44,8 @@ import okhttp3.OkHttpClient;
 @PluginDescriptor(
 	name = PlankReplayPlugin.NAME,
 	internalName = PlankReplayConfig.INTERNAL_NAME,
-	description = "Saves a local 3D MP4 replay of your death (10 seconds before and up to 3 seconds after), with optional Discord webhook upload",
-	tags = {"death", "video", "clip", "replay", "3d", "local", "mp4", "discord", "webhook"}
+	description = "Saves a local 3D MP4 replay of your death (10 seconds before and up to 3 seconds after) with configurable combat/prayer recap overlays and optional Discord webhook upload",
+	tags = {"death", "video", "clip", "replay", "3d", "local", "mp4", "discord", "webhook", "recap", "prayer"}
 )
 public class PlankReplayPlugin extends Plugin implements ReplayCapture.Listener
 {
@@ -67,6 +70,7 @@ public class PlankReplayPlugin extends Plugin implements ReplayCapture.Listener
 
 	private final FrameCost cost = new FrameCost();
 	private ReplayCapture capture;
+	private CombatTracker combatTracker;
 	private ExecutorService renderer;
 	private WebhookSender sender;
 	private ClipSaver saver;
@@ -84,9 +88,15 @@ public class PlankReplayPlugin extends Plugin implements ReplayCapture.Listener
 	private static class PendingClip
 	{
 		String fileName;
-		String message;
+		String username;
+		String killerName;
+		int world;
+		String messageTemplate;
 		List<HttpUrl> webhookUrls;
 		boolean saveLocally;
+		int foodLeftAtDeath;
+		boolean pvp;
+		boolean test;
 	}
 
 	@Provides
@@ -111,7 +121,9 @@ public class PlankReplayPlugin extends Plugin implements ReplayCapture.Listener
 		sender = new WebhookSender(httpClient, gson, scheduler, RETRY_MILLIS);
 		saver = new ClipSaver(NAME, client, clientThread, sender, this::getPluginDirectory, () -> started.running);
 		capture = new ReplayCapture(client, () -> started.running && recordingEnabled, cost, this);
+		combatTracker = new CombatTracker(client, () -> started.running && recordingEnabled, () -> config.trackBossStyles());
 		eventBus.register(capture);
+		eventBus.register(combatTracker);
 	}
 
 	@Override
@@ -119,7 +131,9 @@ public class PlankReplayPlugin extends Plugin implements ReplayCapture.Listener
 	{
 		session.running = false;
 		eventBus.unregister(capture);
+		eventBus.unregister(combatTracker);
 		capture.close();
+		combatTracker.reset();
 		sender.close();
 		renderer.shutdownNow();
 	}
@@ -144,35 +158,51 @@ public class PlankReplayPlugin extends Plugin implements ReplayCapture.Listener
 	{
 		Player player = client.getLocalPlayer();
 		String name = player == null || player.getName() == null ? "Unknown" : player.getName();
-		String message;
-		if (test)
+		boolean pvp = isPvp(client);
+		String killerName = "unknown causes";
+		if (!test && player != null)
 		{
-			message = "Plank Replay test clip for " + name;
+			Actor killer = killerOf(client, player);
+			if (killer != null && killer.getName() != null)
+			{
+				killerName = Text.removeTags(killer.getName());
+			}
 		}
-		else
-		{
-			Actor killer = player == null ? null : killerOf(client, player);
-			String killerName = killer == null || killer.getName() == null ? "unknown causes" : Text.removeTags(killer.getName());
-			message = formatMessage(config.webhookMessage(), name, killerName, client.getWorld());
-		}
+		int foodLeft = CombatTracker.countFood(client);
 		String fileName = ClipSaver.fileNameFor(player == null ? null : player.getName(), LocalDateTime.now());
-		pendingClip = new PendingClip(fileName, message, WebhookSender.parseUrls(config.webhookUrl()), config.saveLocally());
+		pendingClip = new PendingClip(fileName, name, killerName, client.getWorld(),
+			config.webhookMessage(), WebhookSender.parseUrls(config.webhookUrl()),
+			config.saveLocally(), foodLeft, pvp, test);
 	}
 
 	static String formatMessage(String template, String username, String killer, int world)
+	{
+		return formatMessage(template, username, killer, world, null);
+	}
+
+	static String formatMessage(String template, String username, String killer, int world, CombatSummary summary)
 	{
 		String filled = (template == null ? "" : template)
 			.replace("%USERNAME%", username)
 			.replace("%KILLER%", killer)
 			.replace("%WORLD%", String.valueOf(world))
+			.replace("%ONPRAY%", summary != null ? summary.onPrayPlaceholder() : "N/A")
+			.replace("%BURST%", summary != null ? summary.burstPlaceholder() : "0 dmg")
+			.replace("%FOOD%", summary != null ? summary.foodPlaceholder() : "0 food left")
+			.replace("%SUMMARY%", summary != null ? summary.summaryPlaceholder() : "")
 			.trim();
 		return filled.length() > MAX_MESSAGE_LENGTH ? filled.substring(0, MAX_MESSAGE_LENGTH) : filled;
 	}
 
+	private static boolean isPvp(Client client)
+	{
+		return client.getVarbitValue(VarbitID.INSIDE_WILDERNESS) > 0
+			|| WorldType.isPvpWorld(client.getWorldType());
+	}
+
 	static Actor killerOf(Client client, Player player)
 	{
-		boolean pvp = client.getVarbitValue(VarbitID.INSIDE_WILDERNESS) > 0
-			|| WorldType.isPvpWorld(client.getWorldType());
+		boolean pvp = isPvp(client);
 		WorldView view = client.getTopLevelWorldView();
 		if (view != null)
 		{
@@ -219,6 +249,18 @@ public class PlankReplayPlugin extends Plugin implements ReplayCapture.Listener
 		return comp != null && comp.isInteractible() && !comp.isFollower() && comp.getCombatLevel() > 0;
 	}
 
+	private OverlayOptions overlayOptions()
+	{
+		return new OverlayOptions(
+			config.showHudBar(),
+			config.showHpGraph(),
+			config.showPrayerTelemetry(),
+			config.showCombatFeed(),
+			config.showRecapCard(),
+			config.recapCardSeconds()
+		);
+	}
+
 	@Override
 	public void recorded(ReplayClip clip)
 	{
@@ -227,21 +269,30 @@ public class PlankReplayPlugin extends Plugin implements ReplayCapture.Listener
 		ClipSaver target = saver;
 		int fps = config.fps();
 		int maxMegabytes = config.maxMegabytes();
+		OverlayOptions options = overlayOptions();
 		if (pending == null || (!pending.isSaveLocally() && pending.getWebhookUrls().isEmpty()) || !current.running)
 		{
 			return;
 		}
+		CombatRecord.Snapshot combat = combatTracker.snapshot(
+			clip.startTimeMs(), clip.endTimeMs(),
+			pending.getFoodLeftAtDeath(), pending.getKillerName(),
+			pending.isPvp(), pending.isTest());
 		try
 		{
-			ReplayVideo.load(clip, config.followCamera(), fps,
-				FontManager.getRunescapeBoldFont(), client, clientThread, this::timed, renderer, () -> current.running, video ->
+			ReplayVideo.load(clip, config.followCamera(), fps, combat, options,
+				client, clientThread, this::timed, renderer, () -> current.running, video ->
 				{
 					if (video == null)
 					{
 						target.tell("couldn't load the models for that death.");
 						return;
 					}
-					target.deliver(pending.getFileName(), pending.getMessage(), pending.getWebhookUrls(),
+					String message = pending.isTest()
+						? "Plank Replay test clip for " + pending.getUsername()
+						: formatMessage(pending.getMessageTemplate(), pending.getUsername(),
+							pending.getKillerName(), pending.getWorld(), video.summary());
+					target.deliver(pending.getFileName(), message, pending.getWebhookUrls(),
 						pending.isSaveLocally(), video, fps, maxMegabytes);
 				});
 		}

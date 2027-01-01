@@ -183,6 +183,8 @@ final class ReplayRecorder {
     long start = marker.time - BEFORE;
     ReplayClip clip = new ReplayClip();
     clip.revision = marker.sample.revision;
+    clip.startTimeMs = start;
+    clip.endTimeMs = end;
     clip.duration = (int) (end - start);
     clip.origin = new ReplayClip.Location(0, marker.sample.plane, marker.state.actor.x, marker.state.actor.y,
         marker.sample.chunks);

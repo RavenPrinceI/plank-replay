@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -12,8 +13,9 @@ import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.util.Filepath;
+import okhttp3.HttpUrl;
 
-/** Encodes a 3D death replay to MP4 and saves it locally inside RuneLite's plugin data folder. */
+/** Encodes a 3D death replay to MP4, saves it locally, and optionally posts it to Discord webhooks. */
 @Slf4j
 @RequiredArgsConstructor
 class ClipSaver
@@ -29,6 +31,7 @@ class ClipSaver
 	private final String plugin;
 	private final Client client;
 	private final ClientThread clientThread;
+	private final WebhookSender sender;
 	private final Folder folder;
 	private final BooleanSupplier running;
 
@@ -43,7 +46,8 @@ class ClipSaver
 	}
 
 	/** Slow; call on a background thread. */
-	void save(String fileName, VideoSource source, int fps, int maxMegabytes)
+	void deliver(String fileName, String message, List<HttpUrl> webhookUrls, boolean saveLocally,
+		VideoSource source, int fps, int maxMegabytes)
 	{
 		byte[] video;
 		long started = System.nanoTime();
@@ -67,13 +71,48 @@ class ClipSaver
 		}
 		log.debug("{}: {} bytes in {} ms", plugin, video.length, (System.nanoTime() - started) / 1_000_000);
 
-		if (write(fileName, video))
+		boolean saved = saveLocally && write(fileName, video);
+		if (saveLocally)
 		{
-			tell("saved clip " + fileName + " in your RuneLite plugin data folder.");
+			tell(saved
+				? "saved clip " + fileName + " in your RuneLite plugin data folder."
+				: "couldn't save the death clip locally.");
 		}
-		else
+		if (webhookUrls.isEmpty())
 		{
-			tell("couldn't save the death clip locally.");
+			return;
+		}
+
+		byte[] clip = video;
+		for (HttpUrl url : webhookUrls)
+		{
+			sender.send(url, message, fileName, clip, status ->
+			{
+				if (status == WebhookSender.OK)
+				{
+					tell("clip posted to Discord.");
+					return;
+				}
+				boolean kept = saved || write(fileName, clip);
+				tell("Discord upload failed (" + reason(status) + ")."
+					+ (kept ? " The clip was saved in the plugin's data folder." : ""));
+			});
+		}
+	}
+
+	private static String reason(int status)
+	{
+		switch (status)
+		{
+			case WebhookSender.NETWORK_ERROR:
+				return "couldn't reach Discord";
+			case 401:
+			case 404:
+				return "the webhook URL is wrong or was deleted";
+			case 413:
+				return "too big, lower Max file size in the settings";
+			default:
+				return "HTTP " + status;
 		}
 	}
 

@@ -1,41 +1,56 @@
 # Plank Replay
 
-A 100% offline RuneLite plugin that saves a local 3D MP4 replay of your death (10 seconds before and up to 3 seconds
-after) directly into your RuneLite plugin data folder.
+A RuneLite plugin that saves a local 3D MP4 replay of your death (10 seconds before and up to 3 seconds after)
+directly into your RuneLite plugin data folder, with optional posting to your own Discord webhook.
 
-There is no screen capture, no external software, and **no network traffic** of any kind.
+There is no screen capture, no account or relay server, and no external software. If you leave the Discord webhook URL
+empty, the plugin stays 100% offline.
 
 ## How it works
 
-1. While you are logged in, the last 10 seconds are kept in memory as lightweight game data (positions, animations,
-   hitsplats, projectiles, and scenery). Nothing is filmed and nothing is written to disk while you play.
+1. While you are logged in (and local saving or a Discord webhook is configured), the last 10 seconds are kept in memory
+   as lightweight game data (positions, animations, hitsplats, projectiles, and scenery). Nothing is filmed and nothing
+   is written to disk while you play.
 2. When you die, it continues recording for up to 3 seconds (ending early if you respawn, teleport, or log out).
 3. After the clip ends, models are loaded from the game cache in small slices on the client thread, then the 3D scene
    is redrawn and encoded to a 960×540 H.264 MP4 in pure Java on a background thread.
-4. The MP4 is saved locally via RuneLite's `Plugin.getPluginDirectory()` (`.runelite/plugin-data/plank-replay/`).
+4. The MP4 is saved locally via RuneLite's `Plugin.getPluginDirectory()` (`.runelite/plugin-data/plank-replay/`) and,
+   if configured, uploaded to your Discord webhook(s). Failed uploads are retried up to four times and fall back to a
+   local copy.
+
+## Optional Discord webhook setup
+
+1. In Discord: channel settings > **Integrations** > **Webhooks** > **New Webhook** > **Copy Webhook URL**.
+2. In RuneLite: open **Plank Replay** settings and paste the URL into **Discord webhook URL** (separate multiple
+   Discord webhook URLs with spaces).
+3. Customize **Message** with `%USERNAME%`, `%KILLER%`, and `%WORLD%` if desired.
+
+Only HTTPS Discord webhook URLs (`discord.com`, `discordapp.com`, `canary.discord.com`, `ptb.discord.com` under
+`/api/webhooks/`) are accepted.
 
 ## Commands
 
-- `::plankreplaytest` — saves a test 3D replay clip ending 3 seconds later.
+- `::plankreplaytest` — records and delivers a test 3D replay clip ending 3 seconds later.
 - `::plankreplayperf` — reports how much client frame time the plugin has used.
 
 ## Settings
 
+- **Save clips locally:** Saves each clip in `.runelite/plugin-data/plank-replay/` (on by default; failed webhook
+  uploads always fall back to a local copy).
 - **Use my camera angle:** Follows your camera orientation during the replay (off uses a steady north-facing view).
 - **Frame rate:** 10–50 FPS (default 25). Encoding runs on a background thread and does not affect gameplay.
-- **Max file size (MB):** Automatically lowers encoding quality until the MP4 fits within this limit (default 20 MB).
+- **Max file size (MB):** Automatically lowers encoding quality until the MP4 fits within this limit (default 19 MB,
+  safely under Discord's 20 MB unboosted server limit).
+- **Discord webhook URL (optional):** Leave empty for 100% offline local saving.
+- **Message:** Text posted alongside the MP4 (`%USERNAME%`, `%KILLER%`, `%WORLD%`).
 
 ## Privacy
 
-- **Zero network requests.** Everything stays on your PC.
+- **Offline by default:** No network requests are made unless you configure a Discord webhook URL.
+- Uploading to a Discord webhook sends your IP address, the MP4 clip, and the configured message (which includes your
+  username and best-guess killer — in PvP this can be another player's name) directly to Discord.
 - No screen, chat, or input capture. Nearby characters appear in the 3D replay without names.
-
-## Development
-
-Requires JDK 11 or newer:
-
-    ./gradlew test    # run unit tests
-    ./gradlew run     # launch RuneLite with Plank Replay loaded
+- Treat your webhook URL like a password; Plank Replay never logs it.
 
 ## Credits
 

@@ -1,13 +1,14 @@
 package com.plankreplay.replay;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.Test;
 
-public class ReplayCrowdPosesTest {
+public class ReplayCrowdTest {
   private static final int PLAYER_X = 3200, ATTACKER = 1, BYSTANDER = 2;
 
   private static ReplayCapture.ActorData actor(int x, int frame) {
@@ -66,5 +67,14 @@ public class ReplayCrowdPosesTest {
     ReplayClip clip = clip(5);
     assertFightComesFirst(clip);
     assertEquals(6 * clip.crowd.frames.size(), crowdPoses(clip).size());
+  }
+
+  @Test public void onlyBystandersAreHiddenPastTheEdgeOfTheMap() {
+    float[] centre = {20.5f, 20.5f}, chased = {-10, 20.5f};
+    assertFalse(ReplayScene.stranded(40.5f, 0, centre));
+    assertTrue(ReplayScene.stranded(41, 20, centre));
+    assertTrue(ReplayScene.stranded(20, -.1f, centre));
+    assertFalse(ReplayScene.stranded(-15, 20.5f, chased));
+    assertTrue(ReplayScene.stranded(-25, 20.5f, chased));
   }
 }

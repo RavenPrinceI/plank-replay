@@ -445,7 +445,7 @@ final class ReplayScene {
           npcHeight = actor(raster, land, time, true, enemy, yaw);
         }
       }
-      if (crowdVisible) drawCrowd(raster, land, time, location, crowdIndex,
+      if (crowdVisible) drawCrowd(raster, land, time, location, crowdIndex, xy,
           a.state.visible ? observedNpc : null, arenaFrame);
       drawFlights(raster, scene, time);
       arenaPlayback.actorsAndImpacts(arenaFrame, time, scene, raster, land, location, meshes, textures,
@@ -531,8 +531,14 @@ final class ReplayScene {
     return false;
   }
 
+  // The map is centred on the death, so a long chase starts past its edge. Keep whoever was in the chase.
+  static boolean stranded(float x, float y, float[] player) {
+    return !ReplayGround.contains(x, y)
+        && Math.max(Math.abs(x - player[0]), Math.abs(y - player[1])) > FIGHT_RANGE;
+  }
+
   private void drawCrowd(ReplayRaster raster, ReplayGround land, int time,
-      Location location, int index, NpcData observedNpc, ReplayArena.Frame arenaFrame) {
+      Location location, int index, float[] xy, NpcData observedNpc, ReplayArena.Frame arenaFrame) {
     ReplayCrowd.Frame frame = clip.crowd.frames.get(index);
     for (int i = 0; i < frame.members.length; i++) {
       Member member = frame.members[i];
@@ -542,7 +548,7 @@ final class ReplayScene {
       ReplayCrowdMotion.Sample motion = crowdMotion.frames[index][i];
       float x = motion.x(time) - location.x + ReplayGround.RADIUS + .5f;
       float y = motion.y(time) - location.y + ReplayGround.RADIUS + .5f;
-      if (!ReplayGround.contains(x, y)) continue;
+      if (stranded(x, y, xy)) continue;
       float yaw = motion.yaw(time);
       float z = height(land, x, y);
       ReplayTween pose = crowdPose(index, i);
@@ -630,7 +636,7 @@ final class ReplayScene {
         Location origin = clip.location(scene);
         pos = new float[] {motion.x(time)-origin.x+ReplayGround.RADIUS+.5f,
             motion.y(time)-origin.y+ReplayGround.RADIUS+.5f};
-        if (!ReplayGround.contains(pos[0], pos[1])) continue;
+        if (stranded(pos[0], pos[1], xy)) continue;
       }
       int slot = hitSlots[target];
       if (pos == null || slot >= 4) continue;

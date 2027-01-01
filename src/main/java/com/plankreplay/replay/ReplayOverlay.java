@@ -44,6 +44,7 @@ public final class ReplayOverlay
 	private static final int WARNING_MS = 1_300;
 	// The game's own inventory layout
 	private static final int INVENTORY_WIDTH = 190, INVENTORY_HEIGHT = 261, INVENTORY_COLUMNS = 4;
+	private static final float INVENTORY_OPACITY = 0.4f;
 	private static final int SLOT_X = 16, SLOT_Y = 8, SLOT_WIDTH = 42, SLOT_HEIGHT = 36;
 
 	private final OverlayOptions options;
@@ -147,12 +148,15 @@ public final class ReplayOverlay
 		{
 			return;
 		}
+		// Like the game's transparent side panel, so the fight shows behind the items
+		g.setComposite(AlphaComposite.SrcOver.derive(INVENTORY_OPACITY));
 		panel(g, x, y, INVENTORY_WIDTH, INVENTORY_HEIGHT);
 		if (icons.background() != null)
 		{
 			g.drawImage(icons.background(), x + 2, y + 2, x + INVENTORY_WIDTH - 2, y + INVENTORY_HEIGHT - 2,
 				2, 2, INVENTORY_WIDTH - 2, INVENTORY_HEIGHT - 2, null);
 		}
+		g.setComposite(AlphaComposite.SrcOver);
 		int[] items = now.getItems();
 		for (int slot = 0; slot * 2 < items.length; slot++)
 		{

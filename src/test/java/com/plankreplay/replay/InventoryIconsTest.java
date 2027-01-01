@@ -86,7 +86,8 @@ public class InventoryIconsTest {
     assertEquals(RED, before.getRGB(x, y));
     assertEquals(RED, before.getRGB(x + 42, y));
     assertEquals(RED, after.getRGB(x, y));
-    assertEquals("the second shark was eaten", 0xFF3E3529, after.getRGB(x + 42, y));
+    int backdrop = after.getRGB(x + 42, y) >> 16 & 0xFF;
+    assertTrue("the second shark was eaten, and the scene shows through", backdrop > 0 && backdrop < 0x3E);
     assertEquals("turned off", 0xFF000000, draw(combat, items, false, 300).getRGB(x, y));
   }
 

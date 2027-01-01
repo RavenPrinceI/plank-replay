@@ -32,7 +32,9 @@ These are drawn only into the saved MP4, after you have died. Each can be turned
 
 ## Settings
 
-- **Use my camera angle:** Follows your camera orientation during the replay (off uses a steady north-facing view).
+- **Use my camera angle:** Follows your camera angle and zoom during the replay (off uses a steady north-facing view
+  at the zoom you were using). Scenery is rebuilt up to 20 tiles around where you died, so its
+  edge can show when zoomed out.
 - **Frame rate:** 10–50 FPS (default 25). Encoding runs on a background thread and does not affect gameplay.
 - **Max file size (MB):** Automatically lowers encoding quality until the MP4 fits within this limit (default 20 MB).
 - **Status bar, HP graph, Prayer labels, Combat log:** Turn each [video overlay](#video-overlays) on or off.

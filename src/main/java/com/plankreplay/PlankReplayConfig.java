@@ -13,7 +13,7 @@ public interface PlankReplayConfig extends Config
 	String INTERNAL_NAME = "plank-replay";
 
 	@ConfigItem(keyName = "followCamera", name = "Use my camera angle", position = 0,
-		description = "Turns the replay camera the way yours was facing. Off gives a steady view facing north.")
+		description = "Follows your camera angle and zoom. Off gives a steady view facing north, at the zoom you were using.")
 	default boolean followCamera()
 	{
 		return true;

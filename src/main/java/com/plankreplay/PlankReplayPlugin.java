@@ -1,6 +1,9 @@
 package com.plankreplay;
 
 import com.google.inject.Provides;
+import com.plankreplay.combat.CombatRecord;
+import com.plankreplay.combat.CombatTracker;
+import com.plankreplay.combat.OverlayOptions;
 import com.plankreplay.replay.ReplayCapture;
 import com.plankreplay.replay.ReplayClip;
 import com.plankreplay.replay.ReplayVideo;
@@ -26,8 +29,8 @@ import net.runelite.client.ui.FontManager;
 @PluginDescriptor(
 	name = PlankReplayPlugin.NAME,
 	internalName = PlankReplayConfig.INTERNAL_NAME,
-	description = "Saves a local 3D MP4 replay of your death (10 seconds before and 3 seconds after)",
-	tags = {"death", "video", "clip", "replay", "3d", "local", "mp4"}
+	description = "Saves a local 3D MP4 replay of your death (10 seconds before and up to 3 seconds after) with optional combat and prayer overlays",
+	tags = {"death", "video", "clip", "replay", "3d", "local", "mp4", "combat", "prayer"}
 )
 public class PlankReplayPlugin extends Plugin implements ReplayCapture.Listener
 {
@@ -44,11 +47,13 @@ public class PlankReplayPlugin extends Plugin implements ReplayCapture.Listener
 
 	private final FrameCost cost = new FrameCost();
 	private ReplayCapture capture;
+	private CombatTracker combatTracker;
 	private ExecutorService renderer;
 	private ClipSaver saver;
 	/** One per start, so work left over from before a restart stays cancelled. */
 	private Session session;
 	private volatile String pendingFileName;
+	private volatile boolean pendingTest;
 
 	private static final class Session
 	{
@@ -75,7 +80,10 @@ public class PlankReplayPlugin extends Plugin implements ReplayCapture.Listener
 		});
 		saver = new ClipSaver(NAME, client, clientThread, this::getPluginDirectory, () -> started.running);
 		capture = new ReplayCapture(client, () -> started.running, cost, this);
+		combatTracker = new CombatTracker(client, () -> started.running && overlayOptions().anyTelemetryNeeded(),
+			config::trackBossStyles);
 		eventBus.register(capture);
+		eventBus.register(combatTracker);
 	}
 
 	@Override
@@ -83,7 +91,9 @@ public class PlankReplayPlugin extends Plugin implements ReplayCapture.Listener
 	{
 		session.running = false;
 		eventBus.unregister(capture);
+		eventBus.unregister(combatTracker);
 		capture.close();
+		combatTracker.reset();
 		renderer.shutdownNow();
 	}
 
@@ -93,6 +103,13 @@ public class PlankReplayPlugin extends Plugin implements ReplayCapture.Listener
 		Player player = client.getLocalPlayer();
 		String name = player == null ? null : player.getName();
 		pendingFileName = ClipSaver.fileNameFor(name, LocalDateTime.now());
+		pendingTest = test;
+	}
+
+	private OverlayOptions overlayOptions()
+	{
+		return new OverlayOptions(config.showHudBar(), config.showHpGraph(), config.showPrayerTelemetry(),
+			config.showCombatFeed());
 	}
 
 	@Override
@@ -107,10 +124,12 @@ public class PlankReplayPlugin extends Plugin implements ReplayCapture.Listener
 		{
 			return;
 		}
+		CombatRecord.Snapshot combat = combatTracker.snapshot(clip.startTimeMs(), clip.endTimeMs(), pendingTest);
 		try
 		{
-			ReplayVideo.load(clip, config.followCamera(), fps,
-				FontManager.getRunescapeBoldFont(), client, clientThread, this::timed, renderer, () -> current.running, video ->
+			ReplayVideo.load(clip, config.followCamera(), fps, combat, overlayOptions(),
+				FontManager.getRunescapeBoldFont(), FontManager.getRunescapeSmallFont(),
+				client, clientThread, this::timed, renderer, () -> current.running, video ->
 				{
 					if (video == null)
 					{

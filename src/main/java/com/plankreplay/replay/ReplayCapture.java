@@ -64,7 +64,7 @@ public final class ReplayCapture implements AutoCloseable {
 
   @Override public void close() { worker.shutdownNow(); }
 
-  static long now() {
+  public static long now() {
     return TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
   }
 

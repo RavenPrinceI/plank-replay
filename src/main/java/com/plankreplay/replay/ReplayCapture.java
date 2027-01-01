@@ -186,7 +186,7 @@ public final class ReplayCapture implements AutoCloseable {
     int hitPlayer = -1;
     ActorData actor;
     NpcData npc;
-    int[] camera;
+    ReplayCamera camera;
     int hp, max_hp, prayer;
     int[] hit;
     ShotData shot;
@@ -243,11 +243,6 @@ public final class ReplayCapture implements AutoCloseable {
           || !Arrays.deepEquals(player, previous.player)
           || !Arrays.deepEquals(npc, previous.npc);
     }
-  }
-
-  // RuneLite exposes camera angles in JAU14. Actor headings and the replay format use JAU11.
-  static int replayAngle(int angle14) {
-    return (angle14 & 16383) >>> 3;
   }
 
   static int[] chunks(Player p, ActorData rendered) {
@@ -307,8 +302,7 @@ public final class ReplayCapture implements AutoCloseable {
     d.hp = Math.max(0, client.getBoostedSkillLevel(Skill.HITPOINTS));
     d.max_hp = client.getRealSkillLevel(Skill.HITPOINTS);
     d.prayer = client.getBoostedSkillLevel(Skill.PRAYER);
-    d.camera = new int[] {replayAngle(client.getCameraYaw()), replayAngle(client.getCameraPitch()),
-        ReplayClip.standardCamera()[2]};
+    d.camera = ReplayCamera.capture(client, p);
     s.overheads = OverheadData.capture(p, opponent);
     int opponentModel = opponent == null ? -1 : resolvedNpcModel(opponent);
     if (opponentModel >= 0) {

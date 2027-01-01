@@ -2,6 +2,7 @@ package com.plankreplay.replay;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -29,6 +30,7 @@ final class ReplayScene {
   static final int CROWD_MESH_START = ReplayMeshId.CROWD.key(0);
   // Keep the 100-actor timeline from requesting a native model for all 14,100 samples.
   static final int MAX_DENSE_POSES = 2048;
+  private static final int FIGHT_RANGE = 12;
   final ReplayClip clip;
   ReplayLootView.Item[] loot = new ReplayLootView.Item[0];
   final ReplayGround[] ground;
@@ -243,8 +245,11 @@ final class ReplayScene {
     Map<List<Integer>, Integer> ids = new HashMap<>();
     firstCrowdPose.clear();
     List<Pose> extra = new ArrayList<>();
+    Map<Integer, Integer> priorities = new HashMap<>();
+    int death = clip.deathTime();
     for (int index = 0; index < crowdPoses.length; index++) {
       ReplayCrowd.Frame frame = clip.crowd.frames.get(index);
+      ActorData local = clip.frames.get(clip.frameAt(frame.time)).state.actor;
       Member[] members = frame.members;
       ReplayTween[] poses = new ReplayTween[members.length];
       for (int i = 0; i < members.length; i++) {
@@ -260,14 +265,11 @@ final class ReplayScene {
           int look = member.model < 0 ? ~member.model : -1;
           int npc = member.model >= 0 ? member.model : -1;
           // Give each distinct outfit and NPC a model before spending the budget on extra poses.
-          if (!denseCrowd) result.add(pose(id, look, npc, actor, 0, 0, 0, false));
-          else if (firstCrowdPose.size() < MAX_DENSE_POSES) {
-            if (firstCrowdPose.putIfAbsent(member.model,id) == null)
-              result.add(pose(id, look, npc, actor, 0, 0, 0, false));
-            else if (extra.size() < MAX_DENSE_POSES - firstCrowdPose.size())
-              extra.add(pose(id, look, npc, actor, 0, 0, 0, false));
-          }
+          Pose pose = pose(id, look, npc, actor, 0, 0, 0, false);
+          if (firstCrowdPose.putIfAbsent(member.model, id) == null) result.add(pose);
+          else extra.add(pose);
         }
+        priorities.merge(id, posePriority(local, actor, Math.abs(frame.time - death)), Math::min);
         ReplayTween prior = null;
         int j = crowdMotion.frames[index][i].previousIndex;
         if (j >= 0 && sameSequences(clip.crowd.frames.get(index - 1).members[j].actor, actor))
@@ -278,8 +280,15 @@ final class ReplayScene {
       }
       crowdPoses[index] = poses;
     }
-    if (!extra.isEmpty())
-      result.addAll(extra.subList(0, Math.min(extra.size(), MAX_DENSE_POSES - firstCrowdPose.size())));
+    extra.sort(Comparator.comparingInt(pose -> priorities.get(pose.id)));
+    int limit = denseCrowd ? Math.max(0, MAX_DENSE_POSES - firstCrowdPose.size()) : extra.size();
+    result.addAll(extra.subList(0, Math.min(extra.size(), limit)));
+  }
+
+  // Lowest first. Poses can run out, and bystanders must not freeze the fight that led to the death.
+  private static int posePriority(ActorData local, ActorData actor, int fromDeath) {
+    boolean near = Math.max(Math.abs(actor.x - local.x), Math.abs(actor.y - local.y)) <= FIGHT_RANGE;
+    return near ? fromDeath : ReplayClip.LENGTH + fromDeath;
   }
 
   private static Pose pose(int id, int look, int npc, ActorData a, int time, int event,
@@ -380,26 +389,11 @@ final class ReplayScene {
     return clip.sceneAt(b.time) == clip.sceneAt(frame.time) ? b : frame;
   }
 
-  private static final class Camera {
-    final float yaw, pitch, distance;
-
-    Camera(float yaw, float pitch, float distance) {
-      this.yaw = yaw;
-      this.pitch = pitch;
-      this.distance = distance;
-    }
-  }
-
-  private Camera camera(int time) {
-    if (clip.followCamera) {
-      int i = clip.frameAt(time);
-      Frame a = clip.frames.get(i), b = next(a, i);
-      float t = ReplayMotion.blend(a, b, time);
-      return new Camera(angle(a.state.camera[0], b.state.camera[0], t),
-          angle(a.state.camera[1], b.state.camera[1], t), mix(a.state.camera[2], b.state.camera[2], t));
-    }
-    int[] view = ReplayClip.standardCamera();
-    return new Camera(view[0], view[1], view[2]);
+  ReplayCamera camera(int time) {
+    if (!clip.followCamera) return ReplayCamera.steady(clip.frames.get(clip.frameAt(clip.deathTime())).state.camera);
+    int i = clip.frameAt(time);
+    Frame a = clip.frames.get(i), b = next(a, i);
+    return a.state.camera.towards(b.state.camera, ReplayMotion.blend(a, b, time));
   }
 
   void renderPixels(ReplayRaster raster, int time) {
@@ -418,12 +412,13 @@ final class ReplayScene {
         || !containsNpc(clip.crowd.frames.get(crowdIndex), n));
     float blend = ReplayMotion.blend(a, b, time);
     float playerYaw = player.observedYaw(time, a.state.actor);
-    Camera camera = camera(time);
+    ReplayCamera camera = camera(time);
     ReplayMesh olm = drawOpponent ? arenaPlayback.olmMesh(arenaFrame, n.id, meshes) : null;
     float x = clamp(xy[0], 0, ReplayGround.SIDE), y = clamp(xy[1], 0, ReplayGround.SIDE);
     raster.setBrightness(brightness);
     raster.textureTime = time;
-    raster.reset(x, y, height(land, x, y) + 95, camera.yaw, camera.pitch, camera.distance);
+    raster.reset(x, y, height(land, x, y) + ReplayCamera.FOCUS_HEIGHT,
+        camera.yaw, camera.pitch, camera.distance, camera.focal);
     float[][] subject = a.state.visible ? playerDepthSamples(raster, land, xy, time) : null;
     float playerHeight = 175, npcHeight = 175;
     do {
@@ -450,7 +445,7 @@ final class ReplayScene {
           npcHeight = actor(raster, land, time, true, enemy, yaw);
         }
       }
-      if (crowdVisible) drawCrowd(raster, land, time, location, crowdIndex,
+      if (crowdVisible) drawCrowd(raster, land, time, location, crowdIndex, xy,
           a.state.visible ? observedNpc : null, arenaFrame);
       drawFlights(raster, scene, time);
       arenaPlayback.actorsAndImpacts(arenaFrame, time, scene, raster, land, location, meshes, textures,
@@ -524,7 +519,7 @@ final class ReplayScene {
   ReplayMesh crowdMesh(int model, ReplayTween pose) {
     if (pose == null) return null;
     ReplayMesh exact = meshes.get(pose.mesh);
-    if (exact != null || !denseCrowd) return exact;
+    if (exact != null) return exact;
     Integer fallback = firstCrowdPose.get(model);
     return fallback == null ? null : meshes.get(fallback);
   }
@@ -536,8 +531,14 @@ final class ReplayScene {
     return false;
   }
 
+  // The map is centred on the death, so a long chase starts past its edge. Keep whoever was in the chase.
+  static boolean stranded(float x, float y, float[] player) {
+    return !ReplayGround.contains(x, y)
+        && Math.max(Math.abs(x - player[0]), Math.abs(y - player[1])) > FIGHT_RANGE;
+  }
+
   private void drawCrowd(ReplayRaster raster, ReplayGround land, int time,
-      Location location, int index, NpcData observedNpc, ReplayArena.Frame arenaFrame) {
+      Location location, int index, float[] xy, NpcData observedNpc, ReplayArena.Frame arenaFrame) {
     ReplayCrowd.Frame frame = clip.crowd.frames.get(index);
     for (int i = 0; i < frame.members.length; i++) {
       Member member = frame.members[i];
@@ -547,6 +548,7 @@ final class ReplayScene {
       ReplayCrowdMotion.Sample motion = crowdMotion.frames[index][i];
       float x = motion.x(time) - location.x + ReplayGround.RADIUS + .5f;
       float y = motion.y(time) - location.y + ReplayGround.RADIUS + .5f;
+      if (stranded(x, y, xy)) continue;
       float yaw = motion.yaw(time);
       float z = height(land, x, y);
       ReplayTween pose = crowdPose(index, i);
@@ -634,6 +636,7 @@ final class ReplayScene {
         Location origin = clip.location(scene);
         pos = new float[] {motion.x(time)-origin.x+ReplayGround.RADIUS+.5f,
             motion.y(time)-origin.y+ReplayGround.RADIUS+.5f};
+        if (stranded(pos[0], pos[1], xy)) continue;
       }
       int slot = hitSlots[target];
       if (pos == null || slot >= 4) continue;

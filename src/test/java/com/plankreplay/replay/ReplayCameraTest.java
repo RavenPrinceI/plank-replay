@@ -1,6 +1,7 @@
 package com.plankreplay.replay;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
@@ -127,5 +128,12 @@ public class ReplayCameraTest {
   @Test public void survivesAClientWithoutAViewport() {
     look(0, 2792, 1950, 0, 0, 0);
     assertTrue(ReplayCamera.capture(client, player).focal > 0);
+  }
+
+  @Test public void nobodyStandsPastTheEdgeOfTheMap() {
+    assertTrue(ReplayGround.contains(0, 40.9f));
+    assertTrue(ReplayGround.contains(ReplayGround.RADIUS + .5f, ReplayGround.RADIUS + .5f));
+    assertFalse(ReplayGround.contains(-.1f, 20));
+    assertFalse(ReplayGround.contains(20, ReplayGround.SIDE));
   }
 }

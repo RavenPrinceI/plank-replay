@@ -147,7 +147,8 @@ final class ReplayRaster {
       ReplayGround ground, ReplayLand.TerrainProp prop, boolean cullBackfaces) {
     project(x * 128, y * 128, h, a);
     float radius = tween == null ? mesh.radius : Math.max(mesh.radius, tween.radius);
-    float margin = 2 * radius * focal * a[2];
+    // Towards the edges of a wide view, a model also spreads sideways as its near side approaches the camera.
+    float margin = radius * (focal + (float) Math.hypot(WIDTH * .5f, focal)) * a[2];
     if (a[2] > 0 && (a[0] < -margin || a[0] > WIDTH + margin || a[1] < -margin || a[1] > HEIGHT + margin))
       return false;
     float sin = (float) Math.sin(yaw * ANGLE), cos = (float) Math.cos(yaw * ANGLE);

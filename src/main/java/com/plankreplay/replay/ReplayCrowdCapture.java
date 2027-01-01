@@ -21,7 +21,7 @@ import com.plankreplay.replay.ReplayPrecision.Spot;
 
 /** Samples only actors near the local player, using short-lived identities within the current scene. */
 final class ReplayCrowdCapture {
-  // A zoomed out player sees everyone the game has sent, so cover the whole rebuilt map.
+  // A zoomed out player sees everyone the game has sent, so reach as far as the map is rebuilt.
   private static final int RANGE = ReplayGround.RADIUS;
   private static final int PROJECTILE_RANGE = 24;
   private final IdentityHashMap<Actor, Integer> keys = new IdentityHashMap<>();

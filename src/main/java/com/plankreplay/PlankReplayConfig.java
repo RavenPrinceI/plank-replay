@@ -67,7 +67,14 @@ public interface PlankReplayConfig extends Config
 		return true;
 	}
 
-	@ConfigItem(keyName = "trackBossStyles", name = "NPC attack styles", position = 4, section = OVERLAYS,
+	@ConfigItem(keyName = "showInventory", name = "Inventory", position = 4, section = OVERLAYS,
+		description = "Shows your inventory in the saved MP4 after death. Nothing is shown during gameplay.")
+	default boolean showInventory()
+	{
+		return true;
+	}
+
+	@ConfigItem(keyName = "trackBossStyles", name = "NPC attack styles", position = 5, section = OVERLAYS,
 		description = "Labels recognised NPC attacks as Melee, Ranged or Magic in the saved MP4 after death. Nothing is shown during gameplay.")
 	default boolean trackBossStyles()
 	{

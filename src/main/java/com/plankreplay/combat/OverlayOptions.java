@@ -10,10 +10,11 @@ public class OverlayOptions
 	boolean showHpGraph;
 	boolean showPrayerTelemetry;
 	boolean showCombatFeed;
+	boolean showInventory;
 
 	/** Whether any enabled overlay draws something the replay clip does not already hold. */
 	public boolean anyTelemetryNeeded()
 	{
-		return showCombatFeed || showHudBar && (showHpGraph || showPrayerTelemetry);
+		return showCombatFeed || showInventory || showHudBar && (showHpGraph || showPrayerTelemetry);
 	}
 }

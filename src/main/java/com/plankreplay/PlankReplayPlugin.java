@@ -109,7 +109,7 @@ public class PlankReplayPlugin extends Plugin implements ReplayCapture.Listener
 	private OverlayOptions overlayOptions()
 	{
 		return new OverlayOptions(config.showHudBar(), config.showHpGraph(), config.showPrayerTelemetry(),
-			config.showCombatFeed());
+			config.showCombatFeed(), config.showInventory());
 	}
 
 	@Override

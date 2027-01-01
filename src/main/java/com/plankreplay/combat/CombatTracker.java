@@ -50,6 +50,7 @@ public final class CombatTracker
 	private static final int MAX_RECORDED_ATTACKS = 64;
 	private static final int MAX_EVENTS = 256;
 	private static final int MAX_TICKS = 64;
+	private static final int INVENTORY_SLOTS = 28;
 
 	@AllArgsConstructor
 	private static final class RecordedAttack
@@ -82,6 +83,7 @@ public final class CombatTracker
 	private int lastPrayer = -1;
 	private int lastFoodCount = -1;
 	private int lastHealHitsplatTick = -1;
+	private int[] lastItems;
 
 	public CombatTracker(Client client, BooleanSupplier enabled, BooleanSupplier trackNpcStyles)
 	{
@@ -109,6 +111,7 @@ public final class CombatTracker
 		lastPrayer = -1;
 		lastFoodCount = -1;
 		lastHealHitsplatTick = -1;
+		lastItems = null;
 	}
 
 	private boolean active()
@@ -180,7 +183,11 @@ public final class CombatTracker
 		lastPrayer = prayer;
 		lastFoodCount = food;
 
-		ticks.addLast(new CombatRecord.TickSample(now, overhead, activeOffensivePrayer()));
+		// Hold on to what was carried at death, as the items go before the clip ends
+		int[] items = alive || lastItems == null ? inventory() : lastItems;
+		lastItems = Arrays.equals(items, lastItems) ? lastItems : items;
+
+		ticks.addLast(new CombatRecord.TickSample(now, overhead, activeOffensivePrayer(), lastItems));
 		prune(now, tick);
 	}
 
@@ -497,6 +504,24 @@ public final class CombatTracker
 		if (client.getVarbitValue(VarbitID.PRAYER_EAGLEEYE) != 0) return "Eagle Eye";
 		if (client.getVarbitValue(VarbitID.PRAYER_MYSTICMIGHT) != 0) return "Mystic Might";
 		return "";
+	}
+
+	private int[] inventory()
+	{
+		ItemContainer inv = client.getItemContainer(InventoryID.INV);
+		if (inv == null)
+		{
+			return null;
+		}
+		int[] items = new int[INVENTORY_SLOTS * 2];
+		for (int i = 0; i < INVENTORY_SLOTS; i++)
+		{
+			Item item = inv.getItem(i);
+			boolean empty = item == null || item.getId() < 0 || item.getQuantity() <= 0;
+			items[i * 2] = empty ? -1 : item.getId();
+			items[i * 2 + 1] = empty ? 0 : item.getQuantity();
+		}
+		return items;
 	}
 
 	private int countFood()

@@ -58,7 +58,10 @@ public final class ReplayVideo implements VideoSource {
         done.accept(null);
         return;
       }
+      InventoryIcons items = new InventoryIcons(client, combat, running, System::nanoTime);
+      video.overlay.items(items);
       game.invokeLater(() -> {
+        if (options.isShowInventory() && !cost.time(items)) return false;
         AssetJob job = new AssetJob(client, new SceneAssets(video.scene, worker, running, () -> {
           try {
             video.scene.prepareFlights();
@@ -69,6 +72,7 @@ public final class ReplayVideo implements VideoSource {
           }
         }), request);
         game.invokeLater(() -> cost.time(job));
+        return true;
       });
     });
   }

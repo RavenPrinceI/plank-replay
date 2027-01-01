@@ -65,6 +65,8 @@ public final class CombatRecord
 		long timeMs;
 		HeadIcon overhead;
 		String offensivePrayer;
+		/** An item ID and amount for each inventory slot, with an ID of -1 for an empty one. Null if unknown. */
+		int[] items;
 	}
 
 	@Value

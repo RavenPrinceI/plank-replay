@@ -25,6 +25,7 @@ These are drawn only into the saved MP4, after you have died. Each can be turned
 - **Prayer labels:** your overhead and offensive prayer in the status bar, a brief `2t late` or `0 pray` warning, and
   which recognised hits you prayed against in the combat log, with a running tally.
 - **Combat log:** the latest damage, heals, and prayer switches, and the hit that killed you.
+- **Inventory:** what you were carrying, updated as you eat, drink, and switch gear.
 
 ## Commands
 
@@ -38,7 +39,7 @@ These are drawn only into the saved MP4, after you have died. Each can be turned
   edge can show when zoomed out.
 - **Frame rate:** 10–50 FPS (default 25). Encoding runs on a background thread and does not affect gameplay.
 - **Max file size (MB):** Automatically lowers encoding quality until the MP4 fits within this limit (default 20 MB).
-- **Status bar, HP graph, Prayer labels, Combat log:** Turn each [video overlay](#video-overlays) on or off.
+- **Status bar, HP graph, Prayer labels, Combat log, Inventory:** Turn each [video overlay](#video-overlays) on or off.
 - **NPC attack styles:** Labels recognised NPC attacks (major bosses) as Melee, Ranged, or Magic. Off labels only
   attacks by players.
 

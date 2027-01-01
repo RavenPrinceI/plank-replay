@@ -548,10 +548,39 @@ public class CombatAnalysisTest
 		assertTrue(dmg.get(1).getDetail().contains("dropped pray"));
 	}
 
+	@Test
+	public void inventoryIsFollowedUntilDeathAndKeptAfterIt()
+	{
+		Player local = mock(Player.class);
+		Client client = mockBaseClient(local, Collections.emptyList());
+		ItemContainer inv = mock(ItemContainer.class);
+		when(inv.getItems()).thenReturn(new Item[0]);
+		when(inv.getItem(0)).thenReturn(new Item(385, 1));
+		when(inv.getItem(27)).thenReturn(new Item(560, 50));
+		when(client.getItemContainer(InventoryID.INV)).thenReturn(inv);
+		CombatTracker tracker = new CombatTracker(client, () -> true, () -> true);
+		long startMs = ReplayCapture.now();
+
+		when(client.getBoostedSkillLevel(Skill.HITPOINTS)).thenReturn(30);
+		tracker.onGameTick(new GameTick());
+		when(inv.getItem(0)).thenReturn(null);
+		tracker.onGameTick(new GameTick());
+		when(client.getBoostedSkillLevel(Skill.HITPOINTS)).thenReturn(0);
+		when(inv.getItem(27)).thenReturn(null);
+		tracker.onGameTick(new GameTick());
+
+		List<CombatRecord.TickSample> ticks = tracker.snapshot(startMs, ReplayCapture.now(), false).getTicks();
+		assertEquals(56, ticks.get(0).getItems().length);
+		assertEquals(385, ticks.get(0).getItems()[0]);
+		assertEquals("eaten", -1, ticks.get(1).getItems()[0]);
+		assertEquals("still carried at death", 560, ticks.get(2).getItems()[54]);
+		assertEquals(50, ticks.get(2).getItems()[55]);
+	}
+
 	private static BufferedImage overlay(boolean bar, boolean graph, boolean prayer, boolean log, int time)
 	{
 		CombatRecord.Snapshot combat = new CombatRecord.Snapshot(
-			Collections.singletonList(new CombatRecord.TickSample(8000, HeadIcon.MAGIC, "Rigour")),
+			Collections.singletonList(new CombatRecord.TickSample(8000, HeadIcon.MAGIC, "Rigour", null)),
 			Arrays.asList(
 				new CombatRecord.CombatEvent(8000, CombatRecord.EventKind.PRAYER_SWITCH, 0, "Range -> Mage",
 					CombatRecord.AttackStyle.UNKNOWN, CombatRecord.PrayerVerdict.UNKNOWN, 0, false, ""),
@@ -559,7 +588,7 @@ public class CombatAnalysisTest
 					CombatRecord.AttackStyle.MAGIC, CombatRecord.PrayerVerdict.OFF_PRAY, 1, true, "Magic, 1t late")));
 		BufferedImage image = new BufferedImage(960, 540, BufferedImage.TYPE_INT_RGB);
 		Graphics2D g = image.createGraphics();
-		new ReplayOverlay(new OverlayOptions(bar, graph, prayer, log), combat, null, null)
+		new ReplayOverlay(new OverlayOptions(bar, graph, prayer, log, false), combat, null, null)
 			.draw(g, 960, 540, t -> t < 10000 ? 44 : 0, 99, 42, 77, 0, 10000, 13000, time);
 		g.dispose();
 		return image;
@@ -592,7 +621,7 @@ public class CombatAnalysisTest
 		BufferedImage image = new BufferedImage(960, 540, BufferedImage.TYPE_INT_RGB);
 		Graphics2D g = image.createGraphics();
 		// 17 of 99 hitpoints, and a full 43 Prayer
-		new ReplayOverlay(new OverlayOptions(true, true, false, false),
+		new ReplayOverlay(new OverlayOptions(true, true, false, false, false),
 			new CombatRecord.Snapshot(Collections.emptyList(), Collections.emptyList()), null, null)
 			.draw(g, 960, 540, t -> t < 10000 ? 17 : 0, 99, 43, 43, 0, 10000, 13000, 9000);
 		g.dispose();
@@ -603,9 +632,9 @@ public class CombatAnalysisTest
 	@Test
 	public void telemetryIsRecordedOnlyForOverlaysThatShowIt()
 	{
-		assertTrue(new OverlayOptions(true, false, true, false).anyTelemetryNeeded());
-		assertTrue(new OverlayOptions(false, false, false, true).anyTelemetryNeeded());
-		assertFalse(new OverlayOptions(true, false, false, false).anyTelemetryNeeded());
-		assertFalse(new OverlayOptions(false, true, true, false).anyTelemetryNeeded());
+		assertTrue(new OverlayOptions(true, false, true, false, false).anyTelemetryNeeded());
+		assertTrue(new OverlayOptions(false, false, false, true, false).anyTelemetryNeeded());
+		assertFalse(new OverlayOptions(true, false, false, false, false).anyTelemetryNeeded());
+		assertFalse(new OverlayOptions(false, true, true, false, false).anyTelemetryNeeded());
 	}
 }

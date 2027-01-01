@@ -42,11 +42,15 @@ public final class ReplayOverlay
 	private static final int LOG_MS = 3_800;
 	private static final int LOG_FADE_MS = 750;
 	private static final int WARNING_MS = 1_300;
+	// The game's own inventory layout
+	private static final int INVENTORY_WIDTH = 190, INVENTORY_HEIGHT = 261, INVENTORY_COLUMNS = 4;
+	private static final int SLOT_X = 16, SLOT_Y = 8, SLOT_WIDTH = 42, SLOT_HEIGHT = 36;
 
 	private final OverlayOptions options;
 	private final CombatRecord.Snapshot combat;
 	private final Font bold;
 	private final Font small;
+	private InventoryIcons icons;
 
 	/** Falls back to plain fonts where RuneLite's are not given. */
 	public ReplayOverlay(OverlayOptions options, CombatRecord.Snapshot combat, Font bold, Font small)
@@ -55,6 +59,12 @@ public final class ReplayOverlay
 		this.combat = combat;
 		this.bold = bold != null ? bold : new Font(Font.SANS_SERIF, Font.BOLD, 13);
 		this.small = small != null ? small : new Font(Font.SANS_SERIF, Font.PLAIN, 12);
+	}
+
+	/** Without these there is no inventory to show. */
+	void items(InventoryIcons icons)
+	{
+		this.icons = icons;
 	}
 
 	void draw(BufferedImage image, ReplayClip clip, int end, int time)
@@ -77,6 +87,10 @@ public final class ReplayOverlay
 			{
 				drawTally(g, width, time);
 			}
+		}
+		if (options.isShowInventory() && icons != null)
+		{
+			drawInventory(g, width - MARGIN - INVENTORY_WIDTH, height - BAR_HEIGHT - MARGIN - INVENTORY_HEIGHT, time);
 		}
 		if (options.isShowHudBar())
 		{
@@ -115,16 +129,48 @@ public final class ReplayOverlay
 		}
 	}
 
-	private void drawPrayers(Graphics2D g, int x, int y, int time)
+	/** The latest tick by then, or the first one before that. */
+	private CombatRecord.TickSample tickAt(int time)
 	{
-		if (combat.getTicks().isEmpty())
+		CombatRecord.TickSample now = null;
+		for (CombatRecord.TickSample tick : combat.getTicks())
+		{
+			now = now == null || tick.getTimeMs() <= time ? tick : now;
+		}
+		return now;
+	}
+
+	private void drawInventory(Graphics2D g, int x, int y, int time)
+	{
+		CombatRecord.TickSample now = tickAt(time);
+		if (now == null || now.getItems() == null)
 		{
 			return;
 		}
-		CombatRecord.TickSample now = combat.getTicks().get(0);
-		for (CombatRecord.TickSample tick : combat.getTicks())
+		panel(g, x, y, INVENTORY_WIDTH, INVENTORY_HEIGHT);
+		if (icons.background() != null)
 		{
-			now = tick.getTimeMs() <= time ? tick : now;
+			g.drawImage(icons.background(), x + 2, y + 2, x + INVENTORY_WIDTH - 2, y + INVENTORY_HEIGHT - 2,
+				2, 2, INVENTORY_WIDTH - 2, INVENTORY_HEIGHT - 2, null);
+		}
+		int[] items = now.getItems();
+		for (int slot = 0; slot * 2 < items.length; slot++)
+		{
+			BufferedImage icon = icons.icon(items[slot * 2], items[slot * 2 + 1]);
+			if (icon != null)
+			{
+				g.drawImage(icon, x + SLOT_X + slot % INVENTORY_COLUMNS * SLOT_WIDTH,
+					y + SLOT_Y + slot / INVENTORY_COLUMNS * SLOT_HEIGHT, null);
+			}
+		}
+	}
+
+	private void drawPrayers(Graphics2D g, int x, int y, int time)
+	{
+		CombatRecord.TickSample now = tickAt(time);
+		if (now == null)
+		{
+			return;
 		}
 		HeadIcon overhead = now.getOverhead();
 		String label = CombatStyles.overheadLabel(overhead);

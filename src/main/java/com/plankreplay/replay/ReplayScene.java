@@ -380,26 +380,11 @@ final class ReplayScene {
     return clip.sceneAt(b.time) == clip.sceneAt(frame.time) ? b : frame;
   }
 
-  private static final class Camera {
-    final float yaw, pitch, distance;
-
-    Camera(float yaw, float pitch, float distance) {
-      this.yaw = yaw;
-      this.pitch = pitch;
-      this.distance = distance;
-    }
-  }
-
-  private Camera camera(int time) {
-    if (clip.followCamera) {
-      int i = clip.frameAt(time);
-      Frame a = clip.frames.get(i), b = next(a, i);
-      float t = ReplayMotion.blend(a, b, time);
-      return new Camera(angle(a.state.camera[0], b.state.camera[0], t),
-          angle(a.state.camera[1], b.state.camera[1], t), mix(a.state.camera[2], b.state.camera[2], t));
-    }
-    int[] view = ReplayClip.standardCamera();
-    return new Camera(view[0], view[1], view[2]);
+  ReplayCamera camera(int time) {
+    if (!clip.followCamera) return ReplayCamera.steady(clip.frames.get(clip.frameAt(clip.deathTime())).state.camera);
+    int i = clip.frameAt(time);
+    Frame a = clip.frames.get(i), b = next(a, i);
+    return a.state.camera.towards(b.state.camera, ReplayMotion.blend(a, b, time));
   }
 
   void renderPixels(ReplayRaster raster, int time) {
@@ -418,12 +403,13 @@ final class ReplayScene {
         || !containsNpc(clip.crowd.frames.get(crowdIndex), n));
     float blend = ReplayMotion.blend(a, b, time);
     float playerYaw = player.observedYaw(time, a.state.actor);
-    Camera camera = camera(time);
+    ReplayCamera camera = camera(time);
     ReplayMesh olm = drawOpponent ? arenaPlayback.olmMesh(arenaFrame, n.id, meshes) : null;
     float x = clamp(xy[0], 0, ReplayGround.SIDE), y = clamp(xy[1], 0, ReplayGround.SIDE);
     raster.setBrightness(brightness);
     raster.textureTime = time;
-    raster.reset(x, y, height(land, x, y) + 95, camera.yaw, camera.pitch, camera.distance);
+    raster.reset(x, y, height(land, x, y) + ReplayCamera.FOCUS_HEIGHT,
+        camera.yaw, camera.pitch, camera.distance, camera.focal);
     float[][] subject = a.state.visible ? playerDepthSamples(raster, land, xy, time) : null;
     float playerHeight = 175, npcHeight = 175;
     do {

@@ -10,7 +10,6 @@ import static com.plankreplay.replay.ReplayMotion.mix;
 /** Perspective projection and depth-tested rendering of local cache assets. */
 final class ReplayRaster {
   static final int WIDTH = 960, HEIGHT = 540;
-  static final float FOCAL = 595 * 1.5f * WIDTH / 708;
   static final double DEFAULT_BRIGHTNESS = .8;
   private static final float NEAR = 48;
   private static final int MAX_TRANSLUCENT_FACES = 16_384;
@@ -27,7 +26,7 @@ final class ReplayRaster {
   private double brightness = Double.NaN;
   int textureTime;
   private final float[][] blendedUv = new float[3][2];
-  private float focusX, focusY, height, sy, cy, sp, cp, distance;
+  private float focusX, focusY, height, sy, cy, sp, cp, distance, focal;
   private float depthScale = 1;
 
   private static final class TranslucentFace {
@@ -54,7 +53,7 @@ final class ReplayRaster {
 
   ReplayRaster() { setBrightness(DEFAULT_BRIGHTNESS); }
 
-  void reset(float x, float y, float height, float yaw, float pitch, float distance) {
+  void reset(float x, float y, float height, float yaw, float pitch, float distance, float focal) {
     overflow = translucentPass = false;
     depthScale = 1;
     Arrays.fill(rgb, 0x242b2a);
@@ -68,6 +67,7 @@ final class ReplayRaster {
     sp = (float) Math.sin(pitch * ANGLE);
     cp = (float) Math.cos(pitch * ANGLE);
     this.distance = distance;
+    this.focal = focal;
   }
 
   void setBrightness(double value) {
@@ -97,13 +97,13 @@ final class ReplayRaster {
     }
   }
 
-  private static void screen(float right, float vertical, float z, float[] out) {
+  private void screen(float right, float vertical, float z, float[] out) {
     if (z < NEAR) {
       out[2] = 0;
       return;
     }
-    out[0] = WIDTH * .5f + right * FOCAL / z;
-    out[1] = HEIGHT * .5f - vertical * FOCAL / z;
+    out[0] = WIDTH * .5f + right * focal / z;
+    out[1] = HEIGHT * .5f - vertical * focal / z;
     out[2] = 1 / z;
   }
 
@@ -147,7 +147,7 @@ final class ReplayRaster {
       ReplayGround ground, ReplayLand.TerrainProp prop, boolean cullBackfaces) {
     project(x * 128, y * 128, h, a);
     float radius = tween == null ? mesh.radius : Math.max(mesh.radius, tween.radius);
-    float margin = 2 * radius * FOCAL * a[2];
+    float margin = 2 * radius * focal * a[2];
     if (a[2] > 0 && (a[0] < -margin || a[0] > WIDTH + margin || a[1] < -margin || a[1] > HEIGHT + margin))
       return false;
     float sin = (float) Math.sin(yaw * ANGLE), cos = (float) Math.cos(yaw * ANGLE);

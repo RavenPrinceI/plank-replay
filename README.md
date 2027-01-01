@@ -37,7 +37,8 @@ Only HTTPS Discord webhook URLs (`discord.com`, `discordapp.com`, `canary.discor
 
 - **Save clips locally:** Saves each clip in `.runelite/plugin-data/plank-replay/` (on by default; failed webhook
   uploads always fall back to a local copy).
-- **Use my camera angle:** Follows your camera orientation during the replay (off uses a steady north-facing view).
+- **Use my camera angle:** Follows your camera angle and zoom during the replay, showing everything that was in your
+  game view (off uses a steady north-facing view at the zoom you were using).
 - **Frame rate:** 10–50 FPS (default 25). Encoding runs on a background thread and does not affect gameplay.
 - **Max file size (MB):** Automatically lowers encoding quality until the MP4 fits within this limit (default 19 MB,
   safely under Discord's 20 MB unboosted server limit).

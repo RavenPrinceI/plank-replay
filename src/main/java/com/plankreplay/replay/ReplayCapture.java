@@ -187,7 +187,7 @@ public final class ReplayCapture implements AutoCloseable {
     ActorData actor;
     NpcData npc;
     ReplayCamera camera;
-    int hp, max_hp, prayer;
+    int hp, max_hp, prayer, max_prayer;
     int[] hit;
     ShotData shot;
     boolean visible = true;
@@ -302,6 +302,7 @@ public final class ReplayCapture implements AutoCloseable {
     d.hp = Math.max(0, client.getBoostedSkillLevel(Skill.HITPOINTS));
     d.max_hp = client.getRealSkillLevel(Skill.HITPOINTS);
     d.prayer = client.getBoostedSkillLevel(Skill.PRAYER);
+    d.max_prayer = client.getRealSkillLevel(Skill.PRAYER);
     d.camera = ReplayCamera.capture(client, p);
     s.overheads = OverheadData.capture(p, opponent);
     int opponentModel = opponent == null ? -1 : resolvedNpcModel(opponent);

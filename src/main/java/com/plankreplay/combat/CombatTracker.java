@@ -373,12 +373,12 @@ public final class CombatTracker
 		}
 		else if (style.isPrayable())
 		{
-			String result = "Off-pray";
+			String result = "off-pray";
 			verdict = CombatRecord.PrayerVerdict.OFF_PRAY;
 			if (CombatStyles.protectsAgainst(attackOverhead, style))
 			{
 				verdict = CombatRecord.PrayerVerdict.ON_PRAY;
-				result = "On-pray";
+				result = "on-pray";
 			}
 			else if (CombatStyles.protectsAgainst(currentOverhead, style))
 			{
@@ -390,19 +390,19 @@ public final class CombatTracker
 			}
 			else if (attackOverhead == null && CombatStyles.protectsAgainst(prevAttackOverhead, style))
 			{
-				result = "Dropped pray";
+				result = "dropped pray";
 			}
-			detail = style.label() + " · " + result;
+			detail = style.label() + ", " + result;
 		}
 		else if (!CombatStyles.isProtectionOverhead(currentOverhead) || prayerPoints == 0)
 		{
 			verdict = CombatRecord.PrayerVerdict.UNPROTECTED;
-			detail = prayerPoints == 0 ? "0 prayer" : "No pray";
+			detail = prayerPoints == 0 ? "0 prayer" : "no pray";
 		}
 		else
 		{
 			verdict = CombatRecord.PrayerVerdict.UNKNOWN;
-			detail = "Pray " + CombatStyles.overheadLabel(currentOverhead);
+			detail = "praying " + CombatStyles.overheadLabel(currentOverhead);
 		}
 		addEvent(CombatRecord.EventKind.DAMAGE, amount, source, style, verdict, lateByTicks, fatal, detail);
 	}

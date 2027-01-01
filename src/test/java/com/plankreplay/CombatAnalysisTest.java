@@ -545,7 +545,7 @@ public class CombatAnalysisTest
 		assertEquals(2, dmg.size());
 		assertEquals(3, dmg.get(0).getLateByTicks());
 		assertTrue(dmg.get(0).getDetail().contains("3t late"));
-		assertTrue(dmg.get(1).getDetail().contains("Dropped pray"));
+		assertTrue(dmg.get(1).getDetail().contains("dropped pray"));
 	}
 
 	private static BufferedImage overlay(boolean bar, boolean graph, boolean prayer, boolean log, int time)
@@ -556,11 +556,11 @@ public class CombatAnalysisTest
 				new CombatRecord.CombatEvent(8000, CombatRecord.EventKind.PRAYER_SWITCH, 0, "Range -> Mage",
 					CombatRecord.AttackStyle.UNKNOWN, CombatRecord.PrayerVerdict.UNKNOWN, 0, false, ""),
 				new CombatRecord.CombatEvent(10000, CombatRecord.EventKind.DAMAGE, 44, "Corrupted Hunllef",
-					CombatRecord.AttackStyle.MAGIC, CombatRecord.PrayerVerdict.OFF_PRAY, 1, true, "Magic · 1t late")));
+					CombatRecord.AttackStyle.MAGIC, CombatRecord.PrayerVerdict.OFF_PRAY, 1, true, "Magic, 1t late")));
 		BufferedImage image = new BufferedImage(960, 540, BufferedImage.TYPE_INT_RGB);
 		Graphics2D g = image.createGraphics();
 		new ReplayOverlay(new OverlayOptions(bar, graph, prayer, log), combat, null, null)
-			.draw(g, 960, 540, t -> t < 10000 ? 44 : 0, 99, 42, 0, 10000, 13000, time);
+			.draw(g, 960, 540, t -> t < 10000 ? 44 : 0, 99, 42, 77, 0, 10000, 13000, time);
 		g.dispose();
 		return image;
 	}
@@ -584,6 +584,20 @@ public class CombatAnalysisTest
 		assertFalse("no switches without prayer labels", drawn(overlay(false, false, false, true, 8200), 0, 0, 960, 540));
 		assertFalse("no tally before a hit", drawn(overlay(false, false, true, true, 8200), 700, 0, 260, 40));
 		assertFalse("log lines expire", drawn(overlay(false, false, false, true, 13900), 0, 0, 960, 540));
+	}
+
+	@Test
+	public void statusBarIsReadableForLowHpAndLowPrayerLevels()
+	{
+		BufferedImage image = new BufferedImage(960, 540, BufferedImage.TYPE_INT_RGB);
+		Graphics2D g = image.createGraphics();
+		// 17 of 99 hitpoints, and a full 43 Prayer
+		new ReplayOverlay(new OverlayOptions(true, true, false, false),
+			new CombatRecord.Snapshot(Collections.emptyList(), Collections.emptyList()), null, null)
+			.draw(g, 960, 540, t -> t < 10000 ? 17 : 0, 99, 43, 43, 0, 10000, 13000, 9000);
+		g.dispose();
+		assertEquals("the graph fills its height", 0x00DF00, image.getRGB(300, 509) & 0xFFFFFF);
+		assertEquals("the prayer bar is full", 0x52D4E8, image.getRGB(190, 528) & 0xFFFFFF);
 	}
 
 	@Test

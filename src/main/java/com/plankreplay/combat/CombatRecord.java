@@ -18,7 +18,7 @@ public final class CombatRecord
 		RANGED("Ranged"),
 		MAGIC("Magic"),
 		HAZARD("Hazard"),
-		DOT("DoT"),
+		DOT(""),
 		UNKNOWN("");
 
 		private final String label;

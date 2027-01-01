@@ -111,6 +111,7 @@ public final class ReplayClip {
     state.hp = hp;
     state.max_hp = original.max_hp;
     state.prayer = original.prayer;
+    state.max_prayer = original.max_prayer;
     state.visible = original.visible;
     if (!quiet) {
       state.hit = original.hit;

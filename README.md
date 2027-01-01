@@ -20,7 +20,8 @@ There is no screen capture, no external software, and **no network traffic** of 
 These are drawn only into the saved MP4, after you have died. Each can be turned off in the settings.
 
 - **Status bar:** HP, Prayer, and a clock counting to your death.
-- **HP graph:** your HP across the clip, with a marker for each hit and heal (part of the status bar).
+- **HP graph:** your HP across the clip, scaled to the most you had in it, with a marker for each hit and heal (part
+  of the status bar).
 - **Prayer labels:** your overhead and offensive prayer in the status bar, a brief `2t late` or `0 pray` warning, and
   which recognised hits you prayed against in the combat log, with a running tally.
 - **Combat log:** the latest damage, heals, and prayer switches, and the hit that killed you.

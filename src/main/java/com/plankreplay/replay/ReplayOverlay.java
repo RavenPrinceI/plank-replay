@@ -62,13 +62,13 @@ public final class ReplayOverlay
 		ReplayCapture.State state = clip.frames.get(clip.frameAt(time)).state;
 		Graphics2D g = image.createGraphics();
 		draw(g, image.getWidth(), image.getHeight(), t -> clip.frames.get(clip.frameAt(t)).state.hp, state.max_hp,
-			state.prayer, clip.availableFrom, clip.eventTime(), end, time);
+			state.prayer, state.max_prayer, clip.availableFrom, clip.eventTime(), end, time);
 		g.dispose();
 	}
 
 	/** Draws one frame. Times are milliseconds from the start of the clip, and hpAt gives the hitpoints at one. */
 	public void draw(Graphics2D g, int width, int height, IntUnaryOperator hpAt, int maxHp, int prayer,
-		int start, int death, int end, int time)
+		int maxPrayer, int start, int death, int end, int time)
 	{
 		if (options.isShowCombatFeed())
 		{
@@ -80,12 +80,13 @@ public final class ReplayOverlay
 		}
 		if (options.isShowHudBar())
 		{
-			drawStatusBar(g, width, height - BAR_HEIGHT, hpAt, Math.max(1, maxHp), prayer, start, death, end, time);
+			drawStatusBar(g, width, height - BAR_HEIGHT, hpAt, Math.max(1, maxHp), prayer,
+				Math.max(1, maxPrayer), start, death, end, time);
 		}
 	}
 
 	private void drawStatusBar(Graphics2D g, int width, int y, IntUnaryOperator hpAt, int maxHp, int prayer,
-		int start, int death, int end, int time)
+		int maxPrayer, int start, int death, int end, int time)
 	{
 		panel(g, 0, y, width, BAR_HEIGHT);
 		int baseline = y + 18;
@@ -95,7 +96,7 @@ public final class ReplayOverlay
 			hp * 4 <= maxHp ? HP_RED : hp * 2 <= maxHp ? ORANGE : HP_GREEN);
 		meter(g, MARGIN, y + 25, hp / (float) maxHp, HP_GREEN, HP_RED);
 		text(g, "Prayer " + prayer, 110, baseline, prayer == 0 ? HP_RED : PRAYER_CYAN);
-		meter(g, 110, y + 25, prayer / 99f, PRAYER_CYAN, BAR_EMPTY);
+		meter(g, 110, y + 25, prayer / (float) maxPrayer, PRAYER_CYAN, BAR_EMPTY);
 
 		int graphX = 210;
 		if (options.isShowPrayerTelemetry())
@@ -110,7 +111,7 @@ public final class ReplayOverlay
 
 		if (options.isShowHpGraph())
 		{
-			drawGraph(g, graphX, y + 5, width - 70 - graphX, BAR_HEIGHT - 10, hpAt, maxHp, start, end, time);
+			drawGraph(g, graphX, y + 5, width - 70 - graphX, BAR_HEIGHT - 10, hpAt, start, end, time);
 		}
 	}
 
@@ -161,7 +162,7 @@ public final class ReplayOverlay
 		return warning;
 	}
 
-	private void drawGraph(Graphics2D g, int x, int y, int w, int h, IntUnaryOperator hpAt, int maxHp,
+	private void drawGraph(Graphics2D g, int x, int y, int w, int h, IntUnaryOperator hpAt,
 		int start, int end, int time)
 	{
 		g.setColor(OUTLINE);
@@ -170,7 +171,18 @@ public final class ReplayOverlay
 		g.drawLine(x, y + h, x + w, y + h);
 		g.drawLine(x + w, y, x + w, y + h);
 
-		int left = x + 4, top = y + 4, plotW = w - 8, bottom = y + h - 3, span = Math.max(1, end - start);
+		int left = x + 28, top = y + 4, plotW = w - 32, bottom = y + h - 3, span = Math.max(1, end - start);
+		// Most deaths start from a few hitpoints, so the scale is the most seen in the clip, not the player's level
+		int peak = 1;
+		for (int i = 0; i < plotW; i++)
+		{
+			peak = Math.max(peak, hpAt.applyAsInt(start + (int) ((long) i * span / plotW)));
+		}
+		g.setFont(small);
+		String scale = Integer.toString(peak);
+		text(g, scale, left - 5 - g.getFontMetrics().stringWidth(scale), y + 13, GOLD);
+		text(g, "0", left - 5 - g.getFontMetrics().stringWidth("0"), y + h - 2, GOLD);
+
 		int last = -1;
 		for (int i = 0; i < plotW; i++)
 		{
@@ -179,7 +191,7 @@ public final class ReplayOverlay
 			{
 				break;
 			}
-			int level = graphY(hpAt.applyAsInt(t), maxHp, top, bottom);
+			int level = graphY(hpAt.applyAsInt(t), peak, top, bottom);
 			g.setColor(GRAPH_FILL);
 			g.drawLine(left + i, level, left + i, bottom);
 			g.setColor(HP_GREEN);
@@ -192,7 +204,7 @@ public final class ReplayOverlay
 			if (e.getAmount() > 0 && e.getTimeMs() >= start && e.getTimeMs() <= time)
 			{
 				int mx = left + (int) ((e.getTimeMs() - start) * plotW / span);
-				int my = graphY(hpAt.applyAsInt((int) e.getTimeMs()), maxHp, top, bottom);
+				int my = graphY(hpAt.applyAsInt((int) e.getTimeMs()), peak, top, bottom);
 				g.setColor(Color.BLACK);
 				g.fillRect(mx - 3, my - 3, 6, 6);
 				g.setColor(e.getKind() == CombatRecord.EventKind.HEAL ? Color.WHITE : eventColor(e));
@@ -201,9 +213,9 @@ public final class ReplayOverlay
 		}
 	}
 
-	private static int graphY(int hp, int maxHp, int top, int bottom)
+	private static int graphY(int hp, int peak, int top, int bottom)
 	{
-		return bottom - Math.min(hp, maxHp) * (bottom - top) / maxHp;
+		return bottom - Math.min(hp, peak) * (bottom - top) / peak;
 	}
 
 	private void drawLog(Graphics2D g, int time)
@@ -238,7 +250,7 @@ public final class ReplayOverlay
 		for (CombatRecord.CombatEvent e : rows)
 		{
 			String tail = tag(e) + (e.isFatal() ? " FATAL" : "");
-			right = Math.max(right, tail.isEmpty() ? textX + g.getFontMetrics().stringWidth(e.getSource())
+			right = Math.max(right, tail.isEmpty() ? nameX(e, textX) + g.getFontMetrics().stringWidth(name(e))
 				: tagX + g.getFontMetrics().stringWidth(tail));
 		}
 
@@ -250,7 +262,7 @@ public final class ReplayOverlay
 		{
 			fade(g, e, time);
 			text(g, amount(e), MARGIN + 8, baseline, eventColor(e));
-			text(g, e.getSource(), textX, baseline, Color.WHITE);
+			text(g, name(e), nameX(e, textX), baseline, isPrayer(e) ? eventColor(e) : Color.WHITE);
 			int next = text(g, tag(e), tagX, baseline, eventColor(e));
 			if (e.isFatal())
 			{
@@ -267,6 +279,22 @@ public final class ReplayOverlay
 		g.setComposite(AlphaComposite.SrcOver.derive(Math.min(1f, left)));
 	}
 
+	private static boolean isPrayer(CombatRecord.CombatEvent e)
+	{
+		return e.getKind() == CombatRecord.EventKind.PRAYER_SWITCH || e.getKind() == CombatRecord.EventKind.PRAYER_DROP;
+	}
+
+	private static String name(CombatRecord.CombatEvent e)
+	{
+		return e.getKind() == CombatRecord.EventKind.PRAYER_SWITCH ? "Prayer: " + e.getSource() : e.getSource();
+	}
+
+	/** Prayer lines have no amount, so they start at the edge. */
+	private static int nameX(CombatRecord.CombatEvent e, int textX)
+	{
+		return isPrayer(e) ? MARGIN + 8 : textX;
+	}
+
 	private static String amount(CombatRecord.CombatEvent e)
 	{
 		switch (e.getKind())
@@ -275,8 +303,6 @@ public final class ReplayOverlay
 				return e.getAmount() > 0 ? "-" + e.getAmount() : "0";
 			case HEAL:
 				return e.getAmount() > 0 ? "+" + e.getAmount() : "";
-			case PRAYER_SWITCH:
-				return "SW";
 			default:
 				return "";
 		}
@@ -304,7 +330,7 @@ public final class ReplayOverlay
 			return;
 		}
 		String label = "On-pray: ";
-		String value = on + "/" + total + " (" + Math.round(on * 100f / total) + "%)";
+		String value = on + "/" + total;
 		g.setFont(small);
 		int w = g.getFontMetrics().stringWidth(label + value) + 16;
 		int x = width - MARGIN - w;

@@ -101,6 +101,11 @@ final class ReplayGround {
     tileStart[SIDE * SIDE] = triangles.size();
   }
 
+  /** False past the edge of the rebuilt map, where there is nothing to stand on. */
+  static boolean contains(float x, float y) {
+    return x >= 0 && y >= 0 && x < SIDE && y < SIDE;
+  }
+
   private static Corner corner(int x, int y, int i, int[] heights, int[] lights, int[] tint) {
     return new Corner(x, y, heights[i], lights[i], litColor(tint[i], lights[i]));
   }

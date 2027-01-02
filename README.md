@@ -21,7 +21,7 @@ There is no screen capture, no external software, and **no network traffic** of 
 
 ## Settings
 
-- **Use my camera angle:** Follows your camera orientation during the replay (off uses a steady north-facing view).
+- **Use my camera angle:** Follows your camera angle and zoom during the replay (off uses a steady north-facing view).
 - **Frame rate:** 10–50 FPS (default 25). Encoding runs on a background thread and does not affect gameplay.
 - **Max file size (MB):** Automatically lowers encoding quality until the MP4 fits within this limit (default 20 MB).
 

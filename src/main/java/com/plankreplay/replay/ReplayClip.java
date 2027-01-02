@@ -25,8 +25,6 @@ public final class ReplayClip {
   final ReplayCrowd crowd = new ReplayCrowd();
   final ReplayArena arena = new ReplayArena();
 
-  static int[] standardCamera() { return new int[] {0, 320, 1600}; }
-
   @AllArgsConstructor
   static final class Location {
     final int time, plane, x, y;
